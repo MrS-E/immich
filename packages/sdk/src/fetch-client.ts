@@ -1170,6 +1170,64 @@ export type AssetMetadataBulkResponseDto = {
         [key: string]: any;
     };
 };
+export type AssetUploadSessionFileDto = {
+    /** SHA-1 checksum (hexadecimal or base64) */
+    checksum: string;
+    /** Number of chunks in the file */
+    chunkCount: number;
+    /** Original filename */
+    name: string;
+    /** File size in bytes */
+    size: number;
+};
+export type AssetUploadSessionCreateDto = {
+    assetData: AssetUploadSessionFileDto;
+    /** Duration in milliseconds (for videos) */
+    duration?: number;
+    /** File creation date */
+    fileCreatedAt: string;
+    /** File modification date */
+    fileModifiedAt: string;
+    /** Filename */
+    filename?: string;
+    /** Mark as favorite */
+    isFavorite?: boolean;
+    /** Live photo video ID */
+    livePhotoVideoId?: string;
+    /** Asset metadata items */
+    metadata?: AssetMetadataUpsertItemDto[];
+    sidecarData?: AssetUploadSessionFileDto;
+    visibility?: AssetVisibility;
+};
+export type AssetUploadSessionFileStatusDto = {
+    /** Indexes of accepted chunks */
+    acceptedChunkIndexes: number[];
+    /** SHA-1 checksum (hexadecimal or base64) */
+    checksum: string;
+    /** Number of chunks in the file */
+    chunkCount: number;
+    /** Original filename */
+    name: string;
+    /** File size in bytes */
+    size: number;
+};
+export type AssetUploadSessionResponseDto = {
+    assetData: AssetUploadSessionFileStatusDto;
+    /** Chunk size in bytes */
+    chunkSize: number;
+    /** The completed asset response, when the session has already been completed */
+    completed?: {
+        /** Asset media ID */
+        id: string;
+        /** Upload status */
+        status: Status;
+    };
+    /** Session expiration date */
+    expiresAt: string;
+    /** Upload session ID */
+    id: string;
+    sidecarData?: AssetUploadSessionFileStatusDto;
+};
 export type ExifResponseDto = {
     /** City name */
     city?: string | null;
@@ -4721,6 +4779,105 @@ export function getAssetStatistics({ isFavorite, isTrashed, visibility }: {
     }));
 }
 /**
+ * Create an asset upload session
+ */
+export function createUploadSession({ key, slug, assetUploadSessionCreateDto }: {
+    key?: string;
+    slug?: string;
+    assetUploadSessionCreateDto: AssetUploadSessionCreateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: AssetUploadSessionResponseDto;
+    }>(`/assets/upload-sessions${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: assetUploadSessionCreateDto
+    })));
+}
+/**
+ * Cancel an asset upload session
+ */
+export function cancelUploadSession({ id, key, slug }: {
+    id: string;
+    key?: string;
+    slug?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/assets/upload-sessions/${encodeURIComponent(id)}${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Get an asset upload session
+ */
+export function getUploadSession({ id, key, slug }: {
+    id: string;
+    key?: string;
+    slug?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetUploadSessionResponseDto;
+    }>(`/assets/upload-sessions/${encodeURIComponent(id)}${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts
+    }));
+}
+/**
+ * Complete an asset upload session
+ */
+export function completeUploadSession({ id, key, slug }: {
+    id: string;
+    key?: string;
+    slug?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetMediaResponseDto;
+    } | {
+        status: 201;
+        data: AssetMediaResponseDto;
+    }>(`/assets/upload-sessions/${encodeURIComponent(id)}/complete${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
+ * Upload an asset chunk
+ */
+export function uploadSessionChunk({ id, index, key, part, slug, body }: {
+    id: string;
+    index: number;
+    key?: string;
+    part: "assetData" | "sidecarData";
+    slug?: string;
+    body: Blob;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetUploadSessionResponseDto;
+    }>(`/assets/upload-sessions/${encodeURIComponent(id)}/${encodeURIComponent(part)}/${encodeURIComponent(index)}${QS.query(QS.explode({
+        key,
+        slug
+    }))}`, {
+        ...opts,
+        method: "PUT",
+        body
+    }));
+}
+/**
  * Retrieve an asset
  */
 export function getAssetInfo({ id, key, slug }: {
@@ -7854,6 +8011,7 @@ export enum StorageFolder {
     EncodedVideo = "encoded-video",
     Library = "library",
     Upload = "upload",
+    UploadSessions = "upload-sessions",
     Profile = "profile",
     Thumbs = "thumbs",
     Backups = "backups"
@@ -8099,6 +8257,10 @@ export enum AssetJobName {
     RegenerateThumbnail = "regenerate-thumbnail",
     TranscodeVideo = "transcode-video"
 }
+export enum Status {
+    Created = "created",
+    Duplicate = "duplicate"
+}
 export enum AssetTypeEnum {
     Image = "IMAGE",
     Video = "VIDEO",
@@ -8229,6 +8391,7 @@ export enum JobName {
     LibrarySyncFiles = "LibrarySyncFiles",
     LibraryScanQueueAll = "LibraryScanQueueAll",
     HlsSessionCleanup = "HlsSessionCleanup",
+    AssetUploadSessionCleanup = "AssetUploadSessionCleanup",
     MemoryCleanup = "MemoryCleanup",
     MemoryGenerate = "MemoryGenerate",
     NotificationsCleanup = "NotificationsCleanup",

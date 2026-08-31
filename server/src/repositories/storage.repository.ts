@@ -92,6 +92,10 @@ export class StorageRepository {
     return fs.rename(source, target);
   }
 
+  link(source: string, target: string) {
+    return fs.link(source, target);
+  }
+
   utimes(filepath: string, atime: Date, mtime: Date) {
     return fs.utimes(filepath, atime, mtime);
   }

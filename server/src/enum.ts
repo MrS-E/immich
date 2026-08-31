@@ -344,6 +344,7 @@ export enum StorageFolder {
   EncodedVideo = 'encoded-video',
   Library = 'library',
   Upload = 'upload',
+  UploadSession = 'upload-sessions',
   Profile = 'profile',
   Thumbnails = 'thumbs',
   Backups = 'backups',
@@ -881,6 +882,7 @@ export enum JobName {
   LibraryScanQueueAll = 'LibraryScanQueueAll',
 
   HlsSessionCleanup = 'HlsSessionCleanup',
+  AssetUploadSessionCleanup = 'AssetUploadSessionCleanup',
 
   MemoryCleanup = 'MemoryCleanup',
   MemoryGenerate = 'MemoryGenerate',

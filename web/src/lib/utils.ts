@@ -57,6 +57,15 @@ interface UploadRequestOptions {
   url: string;
   method?: 'POST' | 'PUT';
   data: FormData;
+  headers?: Record<string, string>;
+  onUploadProgress?: (event: ProgressEvent<XMLHttpRequestEventTarget>) => void;
+}
+
+interface BinaryUploadRequestOptions {
+  url: string;
+  data: Blob;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
   onUploadProgress?: (event: ProgressEvent<XMLHttpRequestEventTarget>) => void;
 }
 
@@ -91,6 +100,8 @@ const trackUpload = (unsubscribe: () => void) => {
   };
 };
 
+export const registerUploadCancellation = (cancel: () => void) => trackUpload(cancel);
+
 export const cancelUploadRequests = () => {
   for (const unsubscribe of Object.values(uploads)) {
     unsubscribe();
@@ -98,7 +109,7 @@ export const cancelUploadRequests = () => {
 };
 
 export const uploadRequest = async <T>(options: UploadRequestOptions): Promise<{ data: T; status: number }> => {
-  const { onUploadProgress: onProgress, data, url } = options;
+  const { onUploadProgress: onProgress, data, url, headers } = options;
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const unsubscribe = trackUpload(() => xhr.abort());
@@ -123,6 +134,69 @@ export const uploadRequest = async <T>(options: UploadRequestOptions): Promise<{
 
     xhr.open(options.method || 'POST', url);
     xhr.responseType = 'json';
+    for (const [name, value] of Object.entries(headers ?? {})) {
+      xhr.setRequestHeader(name, value);
+    }
+    xhr.send(data);
+  });
+};
+
+/**
+ * Upload a binary request with progress and global cancellation support.
+ * The generated SDK intentionally uses fetch, which does not expose upload progress.
+ */
+export const uploadBinaryRequest = async <T>(
+  options: BinaryUploadRequestOptions,
+): Promise<{ data: T; status: number }> => {
+  const { onUploadProgress: onProgress, data, url, headers, signal } = options;
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const unsubscribe = trackUpload(() => xhr.abort());
+    const abort = () => xhr.abort();
+
+    const cleanup = () => {
+      unsubscribe();
+      signal?.removeEventListener('abort', abort);
+    };
+
+    xhr.addEventListener('error', (error) => {
+      cleanup();
+      reject(error);
+    });
+
+    xhr.addEventListener('abort', () => {
+      cleanup();
+      reject(new AbortError());
+    });
+
+    xhr.addEventListener('load', () => {
+      cleanup();
+      if (xhr.readyState === 4 && xhr.status >= 200 && xhr.status < 300) {
+        resolve({ data: xhr.response as T, status: xhr.status });
+      } else {
+        reject(new ApiError(xhr.statusText, xhr.status, xhr.response));
+      }
+    });
+
+    if (onProgress) {
+      xhr.upload.addEventListener('progress', onProgress);
+    }
+
+    xhr.open('PUT', url);
+    xhr.responseType = 'json';
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    for (const [name, value] of Object.entries(headers ?? {})) {
+      xhr.setRequestHeader(name, value);
+    }
+
+    if (signal) {
+      if (signal.aborted) {
+        xhr.abort();
+        return;
+      }
+      signal.addEventListener('abort', abort, { once: true });
+    }
+
     xhr.send(data);
   });
 };
