@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { HistoryBuilder } from 'src/decorators';
+import { AssetMediaStatus } from 'src/dtos/asset-media-response.dto';
 import { AssetMetadataUpsertItemSchema } from 'src/dtos/asset.dto';
 import { ApiCustomExtension, AssetVisibilitySchema } from 'src/enum';
 import { isoDatetimeToDate, JsonParsed, stringToBool } from 'src/validation';
@@ -63,6 +64,67 @@ const AssetMediaCreateSchema = AssetMediaBaseSchema.extend({
     .meta({ type: 'string', format: 'binary' }),
 }).meta({ id: 'AssetMediaCreateDto' });
 
+const checksumSchema = z
+  .string()
+  .refine(
+    (checksum) => /^[a-f\d]{40}$/i.test(checksum) || /^[A-Za-z\d+/]{27}=$/.test(checksum),
+    'Checksum must be a SHA-1 hash encoded as hexadecimal or base64',
+  )
+  .describe('SHA-1 checksum (hexadecimal or base64)');
+
+const AssetUploadSessionFileSchema = z
+  .object({
+    name: z
+      .string()
+      .min(1)
+      .max(255)
+      .regex(/^[^/\\\0]+$/, 'Filename must not contain path separators')
+      .describe('Original filename'),
+    size: z.number().int().positive().safe().describe('File size in bytes'),
+    checksum: checksumSchema,
+    chunkCount: z.number().int().positive().describe('Number of chunks in the file'),
+  })
+  .meta({ id: 'AssetUploadSessionFileDto' });
+
+const AssetUploadSessionCreateSchema = AssetMediaCreateSchema.omit({
+  [UploadFieldName.ASSET_DATA]: true,
+  [UploadFieldName.SIDECAR_DATA]: true,
+})
+  .extend({
+    [UploadFieldName.ASSET_DATA]: AssetUploadSessionFileSchema,
+    [UploadFieldName.SIDECAR_DATA]: AssetUploadSessionFileSchema.optional(),
+  })
+  .meta({ id: 'AssetUploadSessionCreateDto' });
+
+const AssetUploadSessionFileStatusSchema = AssetUploadSessionFileSchema.extend({
+  acceptedChunkIndexes: z.array(z.number().int().nonnegative()).describe('Indexes of accepted chunks'),
+}).meta({ id: 'AssetUploadSessionFileStatusDto' });
+
+const AssetUploadSessionResponseSchema = z
+  .object({
+    id: z.uuidv4().describe('Upload session ID'),
+    chunkSize: z.number().int().positive().describe('Chunk size in bytes'),
+    expiresAt: z.iso.datetime().describe('Session expiration date'),
+    assetData: AssetUploadSessionFileStatusSchema,
+    completed: z
+      .object({
+        id: z.uuidv4().describe('Asset media ID'),
+        status: z.enum(AssetMediaStatus).describe('Upload status'),
+      })
+      .optional()
+      .describe('The completed asset response, when the session has already been completed'),
+    sidecarData: AssetUploadSessionFileStatusSchema.optional(),
+  })
+  .meta({ id: 'AssetUploadSessionResponseDto' });
+
+const AssetUploadSessionChunkParamsSchema = z
+  .object({
+    id: z.uuidv4().describe('Upload session ID'),
+    part: z.enum([UploadFieldName.ASSET_DATA, UploadFieldName.SIDECAR_DATA]).describe('File part'),
+    index: z.coerce.number().int().nonnegative().safe().describe('Zero-based chunk index'),
+  })
+  .meta({ id: 'AssetUploadSessionChunkParamsDto' });
+
 const AssetBulkUploadCheckItemSchema = z
   .object({
     id: z.string().describe('Client-side identifier echoed in the response to match results to inputs (e.g. filename)'),
@@ -79,3 +141,8 @@ const AssetBulkUploadCheckSchema = z
 export class AssetMediaOptionsDto extends createZodDto(AssetMediaOptionsSchema) {}
 export class AssetMediaCreateDto extends createZodDto(AssetMediaCreateSchema) {}
 export class AssetBulkUploadCheckDto extends createZodDto(AssetBulkUploadCheckSchema) {}
+export class AssetUploadSessionFileDto extends createZodDto(AssetUploadSessionFileSchema) {}
+export class AssetUploadSessionCreateDto extends createZodDto(AssetUploadSessionCreateSchema) {}
+export class AssetUploadSessionFileStatusDto extends createZodDto(AssetUploadSessionFileStatusSchema) {}
+export class AssetUploadSessionResponseDto extends createZodDto(AssetUploadSessionResponseSchema) {}
+export class AssetUploadSessionChunkParamsDto extends createZodDto(AssetUploadSessionChunkParamsSchema) {}

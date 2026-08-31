@@ -401,6 +401,7 @@ export type JobItem =
   // Cleanup
   | { name: JobName.SessionCleanup; data?: IBaseJob }
   | { name: JobName.HlsSessionCleanup; data?: IBaseJob }
+  | { name: JobName.AssetUploadSessionCleanup; data?: IBaseJob }
 
   // Tags
   | { name: JobName.TagCleanup; data?: IBaseJob }

@@ -27,6 +27,10 @@ export const VECTOR_VERSION_RANGE = '>=0.5 <1';
 export const JOBS_ASSET_PAGINATION_SIZE = 1000;
 export const JOBS_LIBRARY_PAGINATION_SIZE = 10_000;
 
+export const ASSET_UPLOAD_SESSION_CHUNK_SIZE = 10 * 1024 * 1024;
+export const ASSET_UPLOAD_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+export const ASSET_UPLOAD_SESSION_CLEANUP_INTERVAL_MS = 15 * 60 * 1000;
+
 export const EXTENSION_NAMES: Record<DatabaseExtension, string> = {
   cube: 'cube',
   earthdistance: 'earthdistance',

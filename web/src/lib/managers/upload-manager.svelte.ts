@@ -29,6 +29,10 @@ class UploadManager {
   getExtensions() {
     return [...this.mediaTypes.image, ...this.mediaTypes.video];
   }
+
+  getSidecarExtensions() {
+    return [...this.mediaTypes.sidecar];
+  }
 }
 
 export const uploadManager = new UploadManager();

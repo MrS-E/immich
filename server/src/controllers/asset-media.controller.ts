@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -8,6 +9,7 @@ import {
   Param,
   ParseFilePipe,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -27,6 +29,9 @@ import {
   AssetMediaCreateDto,
   AssetMediaOptionsDto,
   AssetMediaSize,
+  AssetUploadSessionChunkParamsDto,
+  AssetUploadSessionCreateDto,
+  AssetUploadSessionResponseDto,
 } from 'src/dtos/asset-media.dto';
 import { AssetDownloadOriginalDto } from 'src/dtos/asset.dto';
 import { AuthDto } from 'src/dtos/auth.dto';
@@ -36,6 +41,7 @@ import { Auth, Authenticated, FileResponse } from 'src/middleware/auth.guard';
 import { FileUploadInterceptor, getFiles } from 'src/middleware/file-upload.interceptor';
 import { LoggingRepository } from 'src/repositories/logging.repository';
 import { AssetMediaService } from 'src/services/asset-media.service';
+import { AssetUploadSessionService } from 'src/services/asset-upload-session.service';
 import { UploadFiles } from 'src/types';
 import { ImmichFileResponse, sendFile } from 'src/utils/file';
 import { FileNotEmptyValidator, UUIDParamDto } from 'src/validation';
@@ -46,7 +52,88 @@ export class AssetMediaController {
   constructor(
     private logger: LoggingRepository,
     private service: AssetMediaService,
+    private uploadSessionService: AssetUploadSessionService,
   ) {}
+
+  @Post('upload-sessions')
+  @Authenticated({ permission: Permission.AssetUpload, sharedLink: true })
+  @ApiBody({ description: 'Asset upload session information', type: AssetUploadSessionCreateDto })
+  @ApiResponse({ status: 201, description: 'Upload session created', type: AssetUploadSessionResponseDto })
+  @Endpoint({
+    summary: 'Create an asset upload session',
+    description: 'Creates a resumable upload session for an asset and its optional sidecar file.',
+    history: new HistoryBuilder().added('v3'),
+  })
+  createUploadSession(
+    @Auth() auth: AuthDto,
+    @Body() dto: AssetUploadSessionCreateDto,
+  ): Promise<AssetUploadSessionResponseDto> {
+    return this.uploadSessionService.create(auth, dto);
+  }
+
+  @Get('upload-sessions/:id')
+  @Authenticated({ permission: Permission.AssetUpload, sharedLink: true })
+  @ApiResponse({ status: 200, description: 'Upload session status', type: AssetUploadSessionResponseDto })
+  @Endpoint({
+    summary: 'Get an asset upload session',
+    description: 'Returns the status of a resumable asset upload session.',
+    history: new HistoryBuilder().added('v3'),
+  })
+  getUploadSession(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<AssetUploadSessionResponseDto> {
+    return this.uploadSessionService.get(auth, id);
+  }
+
+  @Put('upload-sessions/:id/:part/:index')
+  @Authenticated({ permission: Permission.AssetUpload, sharedLink: true })
+  @ApiConsumes('application/octet-stream')
+  @ApiBody({ schema: { type: 'string', format: 'binary' } })
+  @ApiResponse({ status: 200, description: 'Chunk accepted', type: AssetUploadSessionResponseDto })
+  @HttpCode(HttpStatus.OK)
+  @Endpoint({
+    summary: 'Upload an asset chunk',
+    description: 'Uploads one binary chunk to a resumable asset upload session.',
+    history: new HistoryBuilder().added('v3'),
+  })
+  uploadSessionChunk(
+    @Auth() auth: AuthDto,
+    @Param() { id, part, index }: AssetUploadSessionChunkParamsDto,
+    @Req() request: Request,
+  ): Promise<AssetUploadSessionResponseDto> {
+    return this.uploadSessionService.uploadChunk(auth, id, part, index, request);
+  }
+
+  @Post('upload-sessions/:id/complete')
+  @Authenticated({ permission: Permission.AssetUpload, sharedLink: true })
+  @ApiResponse({ status: 200, description: 'Asset is a duplicate', type: AssetMediaResponseDto })
+  @ApiResponse({ status: 201, description: 'Asset uploaded successfully', type: AssetMediaResponseDto })
+  @Endpoint({
+    summary: 'Complete an asset upload session',
+    description: 'Assembles and ingests a resumable asset upload session.',
+    history: new HistoryBuilder().added('v3'),
+  })
+  async completeUploadSession(
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AssetMediaResponseDto> {
+    const responseDto = await this.uploadSessionService.complete(auth, id);
+    if (responseDto.status === AssetMediaStatus.DUPLICATE) {
+      res.status(HttpStatus.OK);
+    }
+    return responseDto;
+  }
+
+  @Delete('upload-sessions/:id')
+  @Authenticated({ permission: Permission.AssetUpload, sharedLink: true })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Endpoint({
+    summary: 'Cancel an asset upload session',
+    description: 'Cancels a resumable asset upload session and removes its staged chunks.',
+    history: new HistoryBuilder().added('v3'),
+  })
+  async cancelUploadSession(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<void> {
+    await this.uploadSessionService.cancel(auth, id);
+  }
 
   @Post()
   @Authenticated({ permission: Permission.AssetUpload, sharedLink: true })
